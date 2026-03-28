@@ -1,0 +1,29 @@
+# Trainingsdaten (zu gross für GitHub)
+Training/
+
+# YOLO Trainings-Outputs
+YOLO/runs/
+YOLO/dataset_cls/
+
+# Python Cache
+__pycache__/
+*.pyc
+*.pyo
+.pytest_cache/
+
+# Logs
+*.log
+backend.log
+
+# Umgebungsvariablen
+.env
+.env.local
+
+# Editor
+.vscode/
+.idea/
+*.swp
+
+# OS
+.DS_Store
+Thumbs.db

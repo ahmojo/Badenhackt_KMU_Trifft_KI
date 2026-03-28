@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Lagerverwaltung – DATA UNIT AG</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+
+  <!-- HEADER -->
+  <header>
+    <div class="header-left">
+      <div class="logo-mark">LM</div>
+      <div>
+        <h1>Lager Monitor</h1>
+        <span class="subtitle">DATA UNIT AG · Baden Hackt 2026</span>
+      </div>
+    </div>
+    <div class="header-right">
+      <div class="status-pill" id="status-pill">
+        <span class="dot" id="status-dot"></span>
+        <span id="status-text">Verbinde...</span>
+      </div>
+    </div>
+  </header>
+
+  <!-- WIE ES FUNKTIONIERT -->
+  <div class="how-it-works">
+    <div class="step"><span class="step-num">1</span><span>Regal konfigurieren</span></div>
+    <div class="step-arrow">→</div>
+    <div class="step"><span class="step-num">2</span><span>Kamera starten &amp; Auto-Scan aktivieren</span></div>
+    <div class="step-arrow">→</div>
+    <div class="step"><span class="step-num">3</span><span>Entnahme erkannt → Bestellung automatisch ausgelöst</span></div>
+  </div>
+
+  <main>
+
+    <!-- LEFT: Kamera -->
+    <section class="panel camera-panel">
+      <div class="panel-header">
+        <h2>Live Kamera</h2>
+        <div class="camera-controls">
+          <select id="camera-select">
+            <option value="">Kamera wählen...</option>
+          </select>
+          <button id="btn-start-cam" class="btn btn-primary" title="Kamera starten und Live-Feed aktivieren">Starten</button>
+          <button id="btn-stop-cam" class="btn btn-ghost" disabled title="Kamera stoppen">Stoppen</button>
+          <button id="btn-snapshot" class="btn btn-ghost" disabled title="Einzelnen Scan auslösen">Scan</button>
+        </div>
+      </div>
+
+      <div class="video-wrapper">
+        <video id="video-feed" autoplay playsinline muted></video>
+        <canvas id="overlay-canvas"></canvas>
+        <div class="video-placeholder" id="video-placeholder">
+          <div class="placeholder-icon">▶</div>
+          <p>Kamera starten um den Live-Feed zu sehen</p>
+        </div>
+        <div class="detection-badges" id="detection-badges"></div>
+      </div>
+
+      <div class="analyse-bar">
+        <div id="analyse-status" class="analyse-idle">Bereit</div>
+        <div class="model-indicator" id="model-indicator" title="YOLO-Modell Status">
+          <span class="model-dot" id="model-dot"></span>
+          <span id="model-label">Modell aktiv</span>
+        </div>
+        <label class="toggle-label" title="Automatisch alle 5 Sekunden scannen">
+          <input type="checkbox" id="auto-analyse" />
+          Auto-Scan (5s)
+        </label>
+      </div>
+    </section>
+
+    <!-- MIDDLE: Regal + Bestellungen -->
+    <section class="middle-col">
+
+      <div class="panel shelf-panel">
+        <div class="panel-header">
+          <h2>Regal-Übersicht</h2>
+          <button class="btn btn-ghost btn-sm" id="btn-add-shelf" title="Neue Regalposition hinzufügen">+ Position</button>
+        </div>
+        <div class="shelf-grid" id="shelf-grid"></div>
+        <p class="shelf-hint" id="shelf-hint">Keine Regalpositionen konfiguriert.</p>
+      </div>
+
+      <div class="panel orders-panel">
+        <div class="panel-header">
+          <h2>Bestellungen</h2>
+          <span class="badge-count" id="order-count">0</span>
+        </div>
+        <div class="orders-list" id="orders-list">
+          <p class="empty-msg">Keine offenen Bestellungen</p>
+        </div>
+        <div class="orders-actions">
+          <button class="btn btn-ghost btn-sm" id="btn-download-csv" title="Bestellliste als CSV-Datei herunterladen">CSV exportieren</button>
+          <button class="btn btn-primary btn-sm" id="btn-send-email" title="Bestellliste per Gmail versenden (CSV-Anhang)">E-Mail senden</button>
+        </div>
+      </div>
+
+    </section>
+
+    <!-- RIGHT: Einstellungen -->
+    <section class="right-col">
+
+      <div class="panel settings-panel">
+        <div class="panel-header">
+          <h2>Einstellungen</h2>
+          <button class="btn btn-ghost btn-sm" id="btn-save-settings" title="Einstellungen im Browser speichern">Speichern</button>
+        </div>
+
+        <div class="settings-form">
+
+          <div class="settings-group">
+            <div class="settings-group-title">Schwellwerte</div>
+            <label>Leer-Schwellwert
+              <div class="slider-row">
+                <input type="range" id="threshold-empty" min="0" max="100" value="20" />
+                <span id="threshold-empty-val">20%</span>
+              </div>
+            </label>
+            <label>Niedrig-Schwellwert
+              <div class="slider-row">
+                <input type="range" id="threshold-low" min="0" max="100" value="40" />
+                <span id="threshold-low-val">40%</span>
+              </div>
+            </label>
+            <label>Scan-Konfidenz
+              <div class="slider-row">
+                <input type="range" id="yolo-conf" min="10" max="95" value="50" />
+                <span id="yolo-conf-val">50%</span>
+              </div>
+            </label>
+          </div>
+
+          <div class="settings-group">
+            <div class="settings-group-title">Webhook</div>
+            <label>Bestellungs-URL
+              <input type="text" id="webhook-url" class="input-full"
+                value="https://hook.eu1.make.celonis.com/79j69cp1aesv98zwozwgpduz86hk71rr?ItemCode={ItemNr}" />
+            </label>
+            <label>Artikel-URL (ERP)
+              <input type="text" id="webhook-items" class="input-full"
+                value="https://hook.eu1.make.celonis.com/2dkavnxbe1o4rns7k75r1ei9vqflfa7x" />
+            </label>
+            <button class="btn btn-ghost btn-full" id="btn-load-articles" title="Artikelliste vom ERP-Webhook laden und lokal cachen">Artikel aus ERP laden</button>
+          </div>
+
+          <div class="settings-group">
+            <div class="settings-group-title">Automatischer Bestellplaner</div>
+            <label>Intervall (Stunden)
+              <div class="slider-row">
+                <input type="number" id="order-interval" class="input-small"
+                  min="0.1" max="168" step="0.5" value="24" />
+                <span class="input-hint">Stunden</span>
+              </div>
+            </label>
+            <div class="scheduler-row">
+              <button class="btn btn-primary btn-sm" id="btn-scheduler-toggle" title="Automatischen Bestellplaner starten/stoppen">Starten</button>
+              <span id="scheduler-status" class="scheduler-status">Inaktiv</span>
+            </div>
+          </div>
+
+          <div class="settings-group">
+            <div class="settings-group-title">E-Mail (Gmail)</div>
+            <label>Gmail-Adresse (Absender)
+              <input type="email" id="smtp-user" class="input-full" placeholder="deine@gmail.com" />
+            </label>
+            <label>App-Passwort (16-stellig)
+              <input type="password" id="smtp-pass" class="input-full" placeholder="xxxx xxxx xxxx xxxx" />
+            </label>
+            <label>Empfänger
+              <input type="email" id="smtp-to" class="input-full" placeholder="einkauf@firma.ch" />
+            </label>
+            <label>Firmenname
+              <input type="text" id="company-name" class="input-full" placeholder="DATA UNIT AG" />
+            </label>
+            <label>System-Name
+              <input type="text" id="system-name" class="input-full" placeholder="Lagerverwaltung" />
+            </label>
+          </div>
+
+        </div>
+      </div>
+
+    </section>
+  </main>
+
+  <!-- MODAL -->
+  <div class="modal-overlay" id="modal-shelf" style="display:none;">
+    <div class="modal">
+      <div class="modal-header">
+        <h3>Position hinzufügen</h3>
+        <button class="btn-close" id="modal-close">✕</button>
+      </div>
+      <div class="modal-body">
+        <label>Name / Position
+          <input type="text" id="shelf-name" placeholder="z.B. Regal A1" />
+        </label>
+        <label>Produkt-Nr (ERP)
+          <input type="text" id="shelf-product" placeholder="ArtikelNr" />
+        </label>
+        <label>Produkt-Name
+          <input type="text" id="shelf-product-name" placeholder="Artikelname" />
+        </label>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-ghost" id="modal-cancel">Abbrechen</button>
+        <button class="btn btn-primary" id="modal-save">Hinzufügen</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast-container" id="toast-container"></div>
+  <script src="app.js"></script>
+</body>
+</html>
