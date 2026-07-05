@@ -1,164 +1,129 @@
-# Lager Monitor — KMU trifft KI
+# Shelf Monitor - Baden Hackt 2026
 
-**Baden Hackt 2026 · DATA UNIT AG**
+Shelf Monitor is a Baden Hackt 2026 prototype for small businesses: a webcam watches shelf positions, a YOLOv11n-cls model detects visible products, and the FastAPI backend can trigger a reorder email with a CSV attachment when a product is missing across repeated scans.
 
-> KI-gestützte Lagerüberwachung: Kamera erkennt Produkte, meldet Entnahmen und bestellt automatisch nach.
+## Demo
 
----
+The demo video and model weights are kept out of the git tree because they are large binary assets. Use the portfolio demo video or attach the model/demo files through a GitHub Release when sharing a runnable snapshot.
 
-## Was macht das System?
+## Architecture
 
-Eine Webcam filmt das Regal. Das trainierte YOLO-Modell erkennt, welche Produkte gerade sichtbar sind. Fehlt ein Produkt in mehreren aufeinanderfolgenden Scans, löst das System automatisch eine Nachbestellung aus — per ERP-Webhook und Gmail-E-Mail mit CSV-Anhang.
-
-```
-Kamera filmt Regal
-       ↓
-YOLO erkennt Produkte (17 Bildregionen)
-       ↓
-Produkt mehrmals weg?
-       ↓
-Bestellung → Webhook (Make / Celonis) + Gmail
+```text
+Webcam -> YOLOv11n-cls -> FastAPI -> reorder email with CSV
 ```
 
----
+- **Frontend:** HTML, CSS and vanilla JavaScript for camera selection, scan controls and shelf setup.
+- **Backend:** FastAPI endpoints for image analysis, product lookup, WebSocket updates and reorder emails.
+- **Model:** Ultralytics YOLO classification model loaded from `YOLO/custom-items-cls.pt`.
+- **Integrations:** Gmail SMTP for order emails and an optional Make/Celonis webhook for ERP-style article data.
 
-## Voraussetzungen
+## Requirements
 
 - Python 3.11+
-- Webcam oder USB-Kamera
-- Gmail-Konto mit [App-Passwort](https://myaccount.google.com/apppasswords) (für E-Mail-Versand)
+- Webcam or USB camera
+- Gmail account with an app password if you want to send reorder emails
+- Model weights at `YOLO/custom-items-cls.pt`
 
----
-
-## Installation
-
-### 1. Repo klonen
+## Setup
 
 ```bash
 git clone https://github.com/ahmojo/Badenhackt_KMU_Trifft_KI.git
 cd Badenhackt_KMU_Trifft_KI
-```
-
-### 2. Abhängigkeiten installieren
-
-```bash
+python -m venv .venv
+.venv\Scripts\activate
 pip install -r backend/requirements.txt
 ```
 
-### 3. Backend starten
+Copy the trained model file into:
+
+```text
+YOLO/custom-items-cls.pt
+```
+
+Then start the backend:
 
 ```bash
 cd backend
 python -m uvicorn main:app --host 0.0.0.0 --port 8000
 ```
 
-Unter Windows einfach `start.bat` doppelklicken.
+Open:
 
-### 4. App im Browser öffnen
-
-```
+```text
 http://localhost:8000
 ```
 
----
+On Windows, `start.bat` starts the app directly.
 
-## Erste Schritte in der App
+## First steps in the app
 
-| Schritt | Was tun |
+| Step | Action |
 |---|---|
-| **1. Kamera** | Kamera aus Liste wählen → *Starten* |
-| **2. Auto-Scan** | Checkbox *Auto-Scan (5s)* aktivieren |
-| **3. Regale** | *+ Position* → Name und Produkt eingeben |
-| **4. E-Mail** | Gmail-Einstellungen ausfüllen (s. unten) |
+| Camera | Choose a camera from the list and start it. |
+| Auto scan | Enable the auto-scan checkbox. |
+| Shelves | Add shelf positions with product names. |
+| Email | Enter Gmail SMTP settings if reorder emails should be sent. |
 
----
+## Gmail setup
 
-## Gmail für automatische Bestellmails einrichten
+1. Enable two-factor authentication on the Google account.
+2. Create an app password at <https://myaccount.google.com/apppasswords>.
+3. Enter the Gmail address, app password, recipient, company name and system name in the app settings.
 
-1. Google-Konto → **Sicherheit** → 2-Faktor-Authentifizierung aktivieren
-2. [myaccount.google.com/apppasswords](https://myaccount.google.com/apppasswords) → App-Passwort erstellen
-3. In der App unter *Einstellungen → E-Mail (Gmail)*:
+## Train custom products
 
-| Feld | Wert |
-|---|---|
-| Gmail-Adresse | deine@gmail.com |
-| App-Passwort | 16-stelliger Code (z.B. `abcd efgh ijkl mnop`) |
-| Empfänger | einkauf@firma.ch |
-| Firmenname | z.B. DATA UNIT AG |
-| System-Name | z.B. Lager Monitor |
+Prepare training images like this:
 
----
-
-## Eigene Produkte hinzufügen
-
-Neue Produkte lassen sich mit dem Trainingsskript einlernen:
-
-```
+```text
 Training/
-  MeinProdukt_Screens/    ← ~50 Fotos des Produkts (vor echtem Regal!)
-  Wand_Screens/           ← Fotos des leeren Regals (Hintergrund)
+  ProductName_Screens/   # about 50 product photos in the real shelf environment
+  Wand_Screens/          # empty shelf/background photos
 ```
 
-Dann:
+Then run:
 
 ```bash
 python prepare_and_train.py
 ```
 
-Das neue Modell wird automatisch unter `YOLO/custom-items-cls.pt` gespeichert. Backend neu starten damit es geladen wird.
+The script writes the trained classifier to `YOLO/custom-items-cls.pt`. Restart the backend after training so the detector reloads the model.
 
-**Tipp:** Fotos immer vor dem echten Einsatzort aufnehmen (gleiches Regal, gleiche Lichtverhältnisse) — sonst erkennt das Modell die Produkte nur in der Testumgebung korrekt.
+## Project layout
 
----
-
-## Projektstruktur
-
-```
+```text
 BadenHackt/
 ├── backend/
-│   ├── main.py                 # API-Endpunkte, E-Mail, Webhook
-│   ├── detector.py             # YOLO-Erkennung mit Tiling
-│   ├── config.py               # Pfade, SMTP, Webhook
+│   ├── main.py                 # API endpoints, email and webhook integration
+│   ├── detector.py             # YOLO classification with tiled image regions
+│   ├── config.py               # model, SMTP and webhook settings
 │   └── requirements.txt
 ├── frontend/
-│   ├── index.html              # Oberfläche
-│   ├── app.js                  # Kamera, Scan, Bestelllogik
-│   └── style.css               # Dark-Theme
+│   ├── index.html              # browser UI
+│   ├── app.js                  # camera, scan and order logic
+│   └── style.css               # dark UI styling
 ├── YOLO/
-│   └── custom-items-cls.pt     # Trainiertes Modell
-├── prepare_and_train.py        # Trainingsskript
-├── start.bat                   # Windows Schnellstart
-└── Bildschirmaufnahme *.mp4    # Demo-Video
+│   ├── classification_item_mapping.json
+│   └── custom-items-cls.pt     # local/release asset, ignored by git
+├── prepare_and_train.py
+└── start.bat
 ```
 
----
+## API overview
 
-## Technologien
+Interactive docs are available locally at:
 
-| Komponente | Technologie |
-|---|---|
-| KI-Modell | YOLOv11n-cls (Ultralytics) |
-| Backend | FastAPI + Python |
-| Echtzeit | WebSocket |
-| Bildverarbeitung | OpenCV |
-| E-Mail | Gmail SMTP via smtplib |
-| ERP-Anbindung | Make / Celonis Webhook |
-| Frontend | HTML · CSS · Vanilla JS |
+```text
+http://localhost:8000/docs
+```
 
----
-
-## API-Übersicht
-
-Interaktive Dokumentation: **http://localhost:8000/docs**
-
-| Methode | Endpunkt | Beschreibung |
+| Method | Endpoint | Description |
 |---|---|---|
-| `POST` | `/analyse` | Kamerabild analysieren |
-| `GET` | `/health` | Systemstatus |
-| `POST` | `/send-order-email` | Bestellmail mit CSV senden |
-| `GET` | `/load-articles` | Artikel aus ERP laden |
-| `WS` | `/ws` | Echtzeit-Updates |
+| `POST` | `/analyse` | Analyse a camera frame with YOLO. |
+| `GET` | `/health` | Return basic backend status. |
+| `POST` | `/send-order-email` | Send a reorder email with a CSV attachment. |
+| `GET` | `/load-articles` | Load article data from a webhook URL. |
+| `WS` | `/ws` | Broadcast real-time detection/order updates. |
 
----
+## License
 
-*Baden Hackt 2026 · DATA UNIT AG*
+MIT. See [LICENSE](LICENSE).

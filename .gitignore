@@ -1,15 +1,21 @@
 # Trainingsdaten (zu gross für GitHub)
 Training/
 
-# YOLO Trainings-Outputs
+# YOLO Trainings-Outputs und Modellgewichte
 YOLO/runs/
 YOLO/dataset_cls/
+*.pt
+
+# Demo-Videos
+*.mp4
 
 # Python Cache
 __pycache__/
 *.pyc
 *.pyo
 .pytest_cache/
+.venv/
+venv/
 
 # Logs
 *.log
