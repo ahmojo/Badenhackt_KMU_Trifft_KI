@@ -81,6 +81,11 @@ Make/Celonis Webhook      Gmail SMTP
 (ERP-Bestellung)          (Bestellmail + CSV)
 ```
 
+Webhook-Ziele, SMTP-Zugangsdaten und Empfänger werden ausschließlich über
+Server-Umgebungsvariablen konfiguriert. Alle verändernden HTTP-Endpunkte
+verlangen einen Bearer-Admin-Token; der Browser speichert diesen nur für die
+aktuelle Sitzung. Die Artikel-API akzeptiert keine frei wählbare Ziel-URL.
+
 ---
 
 ## 4. KI-Modell

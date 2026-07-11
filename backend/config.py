@@ -16,14 +16,25 @@ DEVICE = os.getenv("YOLO_DEVICE", "cpu")
 # ── API ────────────────────────────────────────────────────────
 HOST = os.getenv("HOST", "0.0.0.0")
 PORT = int(os.getenv("PORT", "8000"))
-CORS_ORIGINS = os.getenv("CORS_ORIGINS", "*").split(",")
+_cors_origins = [
+    origin.strip()
+    for origin in os.getenv("CORS_ORIGINS", "").split(",")
+    if origin.strip()
+]
+if "*" in _cors_origins:
+    raise RuntimeError("CORS_ORIGINS must list explicit origins; '*' is not allowed")
+CORS_ORIGINS = _cors_origins
+ADMIN_TOKEN = os.getenv("ADMIN_TOKEN", "").strip()
 
 # ── Webhook ────────────────────────────────────────────────────
-WEBHOOK_BASE = os.getenv(
-    "WEBHOOK_BASE",
-    "https://hook.eu1.make.celonis.com/79j69cp1aesv98zwozwgpduz86hk71rr?ItemCode="
-)
+ORDER_WEBHOOK_URL = os.getenv("ORDER_WEBHOOK_URL", "").strip()
+ARTICLES_URL = os.getenv("ARTICLES_URL", "").strip()
 
 # ── E-Mail ─────────────────────────────────────────────────────
 SMTP_HOST = os.getenv("SMTP_HOST", "smtp.gmail.com")
 SMTP_PORT = int(os.getenv("SMTP_PORT", "587"))
+SMTP_USER = os.getenv("SMTP_USER", "").strip()
+SMTP_PASSWORD = os.getenv("SMTP_PASSWORD", "").strip()
+SMTP_TO = os.getenv("SMTP_TO", "").strip()
+MAIL_COMPANY_NAME = os.getenv("MAIL_COMPANY_NAME", "Unbekannte Firma").strip()
+MAIL_SYSTEM_NAME = os.getenv("MAIL_SYSTEM_NAME", "Lagerverwaltung").strip()

@@ -44,8 +44,16 @@ Then start the backend:
 
 ```bash
 cd backend
+export ADMIN_TOKEN="replace-with-a-long-random-token"
 python -m uvicorn main:app --host 0.0.0.0 --port 8000
 ```
+
+In PowerShell, set the token with
+`$env:ADMIN_TOKEN = "replace-with-a-long-random-token"`. Generate a real value
+with `python -c "import secrets; print(secrets.token_urlsafe(32))"` and do not
+commit it. The browser asks for the same token and keeps it only for the current
+tab session. See [`backend/.env.example`](backend/.env.example) for optional
+server-side integrations.
 
 Open:
 
@@ -62,13 +70,22 @@ On Windows, `start.bat` starts the app directly.
 | Camera | Choose a camera from the list and start it. |
 | Auto scan | Enable the auto-scan checkbox. |
 | Shelves | Add shelf positions with product names. |
-| Email | Enter Gmail SMTP settings if reorder emails should be sent. |
+| Admin | Enter the server's admin token for scans and other changing actions. |
 
 ## Gmail setup
 
 1. Enable two-factor authentication on the Google account.
 2. Create an app password at <https://myaccount.google.com/apppasswords>.
-3. Enter the Gmail address, app password, recipient, company name and system name in the app settings.
+3. Set `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_TO`, and the optional company/system
+   names as server environment variables. SMTP credentials are never accepted
+   from browser requests or saved in browser storage.
+
+## ERP integration
+
+Set `ORDER_WEBHOOK_URL` and `ARTICLES_URL` on the server. The browser can trigger
+those configured integrations but cannot supply an outbound URL. Rotate any
+webhook URL that was committed in an earlier revision; removing it from the
+current tree does not remove it from git history.
 
 ## Train custom products
 
@@ -120,9 +137,30 @@ http://localhost:8000/docs
 |---|---|---|
 | `POST` | `/analyse` | Analyse a camera frame with YOLO. |
 | `GET` | `/health` | Return basic backend status. |
+| `POST` | `/send-order` | Trigger the server-configured order webhook. |
 | `POST` | `/send-order-email` | Send a reorder email with a CSV attachment. |
-| `GET` | `/load-articles` | Load article data from a webhook URL. |
+| `POST` | `/load-articles` | Load article data from the server-configured URL. |
+| `POST` | `/reload-mapping` | Reload the local product mapping. |
 | `WS` | `/ws` | Broadcast real-time detection/order updates. |
+
+All `POST` routes require `Authorization: Bearer <ADMIN_TOKEN>`. Read-only
+health, product lookup, static files, and WebSocket updates remain available for
+the local dashboard. CORS is disabled by default; when a separate frontend is
+needed, list exact origins in `CORS_ORIGINS`. Wildcard CORS is rejected.
+
+## Tests
+
+Run the focused security suite with:
+
+```bash
+pip install -r backend/requirements-test.txt
+cd backend
+python -m unittest discover -s tests -v
+```
+
+The tests cover anonymous mutation attempts, server-only URL and SMTP
+configuration, non-wildcard CORS, sanitized integration failures, and legitimate
+authorized controls.
 
 ## License
 

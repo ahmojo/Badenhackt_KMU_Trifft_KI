@@ -3,13 +3,32 @@
    Baden Hackt 2026 · DATA UNIT AG
    ============================================================ */
 
-const API = 'http://localhost:8000';
+const API = window.location.origin;
+const WS_SCHEME = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+const WS_URL = `${WS_SCHEME}//${window.location.host}/ws`;
 let ws = null;
 let stream = null;
 let autoAnalyseTimer = null;
 let shelfData = [];
 let orders = [];
 let articles = [];
+let backendCapabilities = {};
+
+function adminHeaders(json = false) {
+  const token = sessionStorage.getItem('lm_admin_token') || '';
+  const headers = token ? { Authorization: `Bearer ${token}` } : {};
+  if (json) headers['Content-Type'] = 'application/json';
+  return headers;
+}
+
+async function loadBackendCapabilities() {
+  try {
+    const response = await fetch(`${API}/health`);
+    if (response.ok) backendCapabilities = await response.json();
+  } catch (_) {
+    backendCapabilities = {};
+  }
+}
 
 // ── DOM refs ─────────────────────────────────────────────────
 const video         = document.getElementById('video-feed');
@@ -38,12 +57,13 @@ window.addEventListener('load', () => {
   renderOrders();
   setupSliders();
   setupModal();
+  loadBackendCapabilities();
 });
 
 // ── WEBSOCKET ─────────────────────────────────────────────────
 function connectWebSocket() {
   try {
-    ws = new WebSocket('ws://localhost:8000/ws');
+    ws = new WebSocket(WS_URL);
     ws.onopen = () => {
       setStatus('online', 'Verbunden');
     };
@@ -168,7 +188,21 @@ async function captureAndAnalyse() {
   fd.append('image', blob, 'frame.jpg');
 
   try {
-    const resp = await fetch(url, { method: 'POST', body: fd });
+    const resp = await fetch(url, {
+      method: 'POST',
+      headers: adminHeaders(),
+      body: fd,
+    });
+    if (resp.status === 401) {
+      analyseStatus.textContent = 'Admin-Token fehlt oder ist ungültig';
+      analyseStatus.className = 'analyse-error';
+      return;
+    }
+    if (resp.status === 503) {
+      analyseStatus.textContent = 'Admin-Zugriff ist serverseitig nicht konfiguriert';
+      analyseStatus.className = 'analyse-error';
+      return;
+    }
     if (!resp.ok) throw new Error(resp.statusText);
     const result = await resp.json();
     renderDetections(result.detections);
@@ -392,17 +426,28 @@ async function triggerOrder(shelf) {
   toast(`⚠️ ${shelf.product_name} entnommen – Bestellung ausgelöst!`, 'error');
   addPendingOrder(shelf);
 
-  // Webhook sofort auslösen
-  const webhookUrl = (document.getElementById('webhook-url').value || '')
-    .replace('{ItemNr}', encodeURIComponent(shelf.product_code || ''));
-  if (webhookUrl && shelf.product_code) {
-    try { await fetch(webhookUrl); } catch (_) {}
-  }
-
-  // E-Mail sofort senden wenn konfiguriert
-  const smtpUser = document.getElementById('smtp-user').value.trim();
-  if (smtpUser) {
+  if (shelf.product_code) await sendOrderWebhook(shelf);
+  if (backendCapabilities.smtp_configured) {
     await sendOrderEmail([shelf]);
+  }
+}
+
+async function sendOrderWebhook(shelf) {
+  try {
+    const response = await fetch(`${API}/send-order`, {
+      method: 'POST',
+      headers: adminHeaders(true),
+      body: JSON.stringify({
+        item_code: shelf.product_code,
+        item_name: shelf.product_name || '',
+        shelf_id: String(shelf.id || ''),
+      }),
+    });
+    if (!response.ok) throw new Error('order webhook failed');
+    return true;
+  } catch (_) {
+    toast('Bestell-Webhook fehlgeschlagen oder nicht konfiguriert', 'error');
+    return false;
   }
 }
 
@@ -501,17 +546,14 @@ async function runPeriodicOrder() {
 
   toast(`Periodische Bestellung: ${items.length} Artikel`, 'info');
 
-  const smtpUser = document.getElementById('smtp-user').value.trim();
-  if (smtpUser) {
+  if (backendCapabilities.smtp_configured) {
     await sendOrderEmail();
   } else {
     downloadCSV();
   }
 
   for (const shelf of items) {
-    const url = document.getElementById('webhook-url').value
-      .replace('{ItemNr}', encodeURIComponent(shelf.product_code));
-    try { await fetch(url); } catch(e) {}
+    await sendOrderWebhook(shelf);
   }
 
   items.forEach(s => { s._needsReorder = false; });
@@ -605,20 +647,12 @@ async function sendOrderEmail(shelves) {
   const items = shelves ?? shelfData.filter(s => s.status === 'low' || s.status === 'empty');
   if (items.length === 0) { toast('Keine Artikel mit niedrigem Bestand', 'info'); return; }
 
-  const smtpUser = document.getElementById('smtp-user').value.trim();
-  const smtpPass = document.getElementById('smtp-pass').value.trim();
-  const smtpTo   = document.getElementById('smtp-to').value.trim();
-
-  if (!smtpUser || !smtpPass || !smtpTo) {
-    toast('Bitte Gmail-Einstellungen ausfüllen', 'error'); return;
-  }
-
   toast('E-Mail wird gesendet...', 'info');
 
   try {
     const resp = await fetch(`${API}/send-order-email`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: adminHeaders(true),
       body: JSON.stringify({
         orders: items.map(s => ({
           product_code:  s.product_code || '–',
@@ -628,30 +662,21 @@ async function sendOrderEmail(shelves) {
           reorder_qty:   s.reorder_qty ?? 5,
           shelf_name:    s.name,
         })),
-        email_config: {
-          smtp_host:    'smtp.gmail.com',
-          smtp_port:    587,
-          smtp_user:    smtpUser,
-          smtp_pass:    smtpPass,
-          smtp_to:      smtpTo,
-          company_name: document.getElementById('company-name').value.trim() || 'Unbekannte Firma',
-          system_name:  document.getElementById('system-name').value.trim()  || 'Lagerverwaltung',
-        }
       })
     });
     const data = await resp.json();
-    if (data.status === 'ok') {
-      toast(`E-Mail gesendet an ${smtpTo}`, 'success');
+    if (resp.ok && data.status === 'ok') {
+      toast('E-Mail gesendet', 'success');
     } else {
-      toast(`Fehler: ${data.message}`, 'error');
+      toast(`Fehler: ${data.detail || data.message || 'E-Mail konnte nicht gesendet werden'}`, 'error');
     }
-  } catch (err) {
-    toast(`E-Mail Fehler: ${err.message}`, 'error');
+  } catch (_) {
+    toast('E-Mail konnte nicht gesendet werden', 'error');
   }
 }
 
 document.getElementById('btn-download-csv').addEventListener('click', downloadCSV);
-document.getElementById('btn-send-email').addEventListener('click', sendOrderEmail);
+document.getElementById('btn-send-email').addEventListener('click', () => sendOrderEmail());
 
 // ── MODAL ─────────────────────────────────────────────────────
 function setupModal() {
@@ -705,17 +730,27 @@ document.getElementById('btn-save-settings').addEventListener('click', () => {
   toast('Einstellungen gespeichert', 'success');
 });
 
-['smtp-user','smtp-pass','smtp-to','company-name','system-name',
- 'webhook-url','webhook-items','order-interval'].forEach(id => {
+['order-interval'].forEach(id => {
   const el = document.getElementById(id);
   if (el) el.addEventListener('change', saveLocalData);
 });
 
+const adminTokenInput = document.getElementById('admin-token');
+adminTokenInput.value = sessionStorage.getItem('lm_admin_token') || '';
+adminTokenInput.addEventListener('change', () => {
+  const value = adminTokenInput.value.trim();
+  if (value) sessionStorage.setItem('lm_admin_token', value);
+  else sessionStorage.removeItem('lm_admin_token');
+  loadBackendCapabilities();
+});
+
 document.getElementById('btn-load-articles').addEventListener('click', async () => {
-  const url = document.getElementById('webhook-items').value;
   toast('Lade Artikel aus ERP...', 'info');
   try {
-    const resp = await fetch(`${API}/load-articles?url=${encodeURIComponent(url)}`);
+    const resp = await fetch(`${API}/load-articles`, {
+      method: 'POST',
+      headers: adminHeaders(),
+    });
     if (resp.ok) {
       const data = await resp.json();
       articles = data.articles;
@@ -734,13 +769,6 @@ function saveLocalData() {
     threshEmpty:  document.getElementById('threshold-empty').value,
     threshLow:    document.getElementById('threshold-low').value,
     yoloConf:     document.getElementById('yolo-conf').value,
-    webhookUrl:   document.getElementById('webhook-url').value,
-    webhookItems: document.getElementById('webhook-items').value,
-    smtpUser:     document.getElementById('smtp-user').value,
-    smtpPass:     document.getElementById('smtp-pass').value,
-    smtpTo:       document.getElementById('smtp-to').value,
-    companyName:  document.getElementById('company-name').value,
-    systemName:   document.getElementById('system-name').value,
   }));
 }
 
@@ -756,6 +784,14 @@ function loadLocalData() {
   shelfData = saved && saved.length > 0 ? saved : DEFAULT_SHELVES.map(s => ({ ...s }));
   orders    = JSON.parse(localStorage.getItem('lm_orders')   || '[]');
   const s   = JSON.parse(localStorage.getItem('lm_settings') || '{}');
+  const legacySensitiveKeys = [
+    'webhookUrl', 'webhookItems', 'smtpUser', 'smtpPass', 'smtpTo',
+    'companyName', 'systemName',
+  ];
+  if (legacySensitiveKeys.some(key => Object.hasOwn(s, key))) {
+    legacySensitiveKeys.forEach(key => delete s[key]);
+    localStorage.setItem('lm_settings', JSON.stringify(s));
+  }
   if (s.threshEmpty) {
     document.getElementById('threshold-empty').value = s.threshEmpty;
     document.getElementById('threshold-empty-val').textContent = `${s.threshEmpty}%`;
@@ -768,13 +804,6 @@ function loadLocalData() {
     document.getElementById('yolo-conf').value = s.yoloConf;
     document.getElementById('yolo-conf-val').textContent = `${s.yoloConf}%`;
   }
-  if (s.webhookUrl)   document.getElementById('webhook-url').value   = s.webhookUrl;
-  if (s.webhookItems) document.getElementById('webhook-items').value = s.webhookItems;
-  if (s.smtpUser)    document.getElementById('smtp-user').value    = s.smtpUser;
-  if (s.smtpPass)    document.getElementById('smtp-pass').value    = s.smtpPass;
-  if (s.smtpTo)      document.getElementById('smtp-to').value      = s.smtpTo;
-  if (s.companyName) document.getElementById('company-name').value = s.companyName;
-  if (s.systemName)  document.getElementById('system-name').value  = s.systemName;
 }
 
 // ── STATUS + TOAST ────────────────────────────────────────────

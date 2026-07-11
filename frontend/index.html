@@ -135,15 +135,9 @@
           </div>
 
           <div class="settings-group">
-            <div class="settings-group-title">Webhook</div>
-            <label>Bestellungs-URL
-              <input type="text" id="webhook-url" class="input-full"
-                value="https://hook.eu1.make.celonis.com/79j69cp1aesv98zwozwgpduz86hk71rr?ItemCode={ItemNr}" />
-            </label>
-            <label>Artikel-URL (ERP)
-              <input type="text" id="webhook-items" class="input-full"
-                value="https://hook.eu1.make.celonis.com/2dkavnxbe1o4rns7k75r1ei9vqflfa7x" />
-            </label>
+            <div class="settings-group-title">ERP-Integration</div>
+            <p class="input-hint">Webhook-Ziele werden ausschließlich über
+              Server-Umgebungsvariablen konfiguriert.</p>
             <button class="btn btn-ghost btn-full" id="btn-load-articles" title="Artikelliste vom ERP-Webhook laden und lokal cachen">Artikel aus ERP laden</button>
           </div>
 
@@ -163,22 +157,13 @@
           </div>
 
           <div class="settings-group">
-            <div class="settings-group-title">E-Mail (Gmail)</div>
-            <label>Gmail-Adresse (Absender)
-              <input type="email" id="smtp-user" class="input-full" placeholder="deine@gmail.com" />
+            <div class="settings-group-title">Admin-Zugriff</div>
+            <label>Admin-Token
+              <input type="password" id="admin-token" class="input-full"
+                autocomplete="off" placeholder="Nur für diese Browser-Sitzung" />
             </label>
-            <label>App-Passwort (16-stellig)
-              <input type="password" id="smtp-pass" class="input-full" placeholder="xxxx xxxx xxxx xxxx" />
-            </label>
-            <label>Empfänger
-              <input type="email" id="smtp-to" class="input-full" placeholder="einkauf@firma.ch" />
-            </label>
-            <label>Firmenname
-              <input type="text" id="company-name" class="input-full" placeholder="DATA UNIT AG" />
-            </label>
-            <label>System-Name
-              <input type="text" id="system-name" class="input-full" placeholder="Lagerverwaltung" />
-            </label>
+            <p class="input-hint">SMTP-Zugang, Empfänger und Integrationsziele
+              bleiben auf dem Server.</p>
           </div>
 
         </div>
